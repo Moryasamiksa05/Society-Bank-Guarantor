@@ -1,3 +1,4 @@
+
 import React, { useState, useEffect } from "react";
 import {
   Box, TextField, Button, MenuItem, Dialog, DialogContent, DialogTitle,
@@ -12,7 +13,6 @@ const steps = [
 ];
 
 // CONFIG
-
 const fieldConfig = {
   0: [
     { name: "name", label: "Name of Guarantor" },
@@ -57,9 +57,8 @@ const fieldConfig = {
   ]
 };
 
-
 // FIELD RENDERER
-function RenderFields({ fields, formData, handleChange, handleFileChange, previews }) {
+function RenderFields({ fields, formData, handleChange, handleFileChange, previews, errors }) {
   return (
     <Grid container spacing={2}>
       {fields.map((f) => (
@@ -81,7 +80,8 @@ function RenderFields({ fields, formData, handleChange, handleFileChange, previe
             <TextField
               type={f.type || "text"} label={f.label} fullWidth
               InputLabelProps={f.type === "date" ? { shrink: true } : {}}
-              value={formData[f.name] || ""} helperText={f.helper || ""}
+              value={formData[f.name] || ""} helperText={errors[f.name] || f.helper || ""}
+              error={Boolean(errors[f.name])}
               onChange={(e) => handleChange(f.name, e.target.value)}
             />
           )}
@@ -103,6 +103,7 @@ export default function Guarantor() {
   const [previews, setPreviews] = useState({});
   const [selected, setSelected] = useState(null);
   const [snack, setSnack] = useState(false);
+  const [errors, setErrors] = useState({});
 
   useEffect(() => {
     fetch("/Member.json").then(r => r.json()).then(d => {
@@ -120,7 +121,33 @@ export default function Guarantor() {
     setFiltered(res);
   }, [search, status, members]);
 
-  const handleChange = (f, v) => setForm(p => ({ ...p, [f]: v }));
+  const handleChange = (f, v) => {
+    setForm(p => ({ ...p, [f]: v }));
+
+    //  Auto-fill Membership ID logic
+    if (f === "membershipId") {
+      const member = members.find(m => String(m.memberId) === String(v));
+      if (!member && v) {
+        setErrors(p => ({ ...p, membershipId: "No member found with this Membership ID" }));
+      } else if (member) {
+        setErrors(p => ({ ...p, membershipId: "" }));
+        setForm(p => ({
+          ...p,
+          membershipId: member.memberId,
+          name: member.name,
+          dob: member.dob,
+          email: member.email,
+          mobile: member.mobile,
+          permanentAddress: `${member.address.street}, ${member.address.city}, ${member.address.state} - ${member.address.pincode}, ${member.address.country}`,
+          pan: member.kyc?.pan || "",
+          aadhar: member.kyc?.aadhar || ""
+        }));
+      } else {
+        setErrors(p => ({ ...p, membershipId: "" }));
+      }
+    }
+  };
+
   const handleFileChange = (field, e) => {
     const file = e.target.files?.[0];
     if (file) {
@@ -141,7 +168,7 @@ export default function Guarantor() {
 
   const renderStep = () => {
     if (fieldConfig[step])
-      return <RenderFields fields={fieldConfig[step]} formData={formData} handleChange={handleChange} handleFileChange={handleFileChange} previews={previews} />;
+      return <RenderFields fields={fieldConfig[step]} formData={formData} handleChange={handleChange} handleFileChange={handleFileChange} previews={previews} errors={errors} />;
 
     if (step === 4) return (
       <Box>
@@ -179,9 +206,9 @@ export default function Guarantor() {
             <Grid item xs={12} sm={6}>
               <TextField label="Member Name" fullWidth value={formData.ourMemberName || ""}
                 onChange={(e) => handleChange("ourMemberName", e.target.value)} />
-            </Grid>
+             </Grid>
             <Grid item xs={12} sm={6}>
-              <TextField label="Membership No." fullWidth value={formData.ourMembershipNo || ""}
+             <TextField label="Membership No." fullWidth value={formData.ourMembershipNo || ""}
                 onChange={(e) => handleChange("ourMembershipNo", e.target.value)} />
             </Grid>
             <Grid item xs={12} sm={6}>
@@ -256,7 +283,8 @@ export default function Guarantor() {
           <Box mt={2}>{renderStep()}</Box>
           <Box mt={2} display="flex" justifyContent="space-between">
             <Button disabled={step === 0} onClick={() => setStep(step - 1)}>Back</Button>
-            <Button onClick={() => step === steps.length - 1 ? submit() : setStep(step + 1)} variant="contained">
+            <Button onClick={() => step === steps.length - 1 ? submit() : setStep(step + 1)} variant="contained"
+              disabled={step === 0 && Boolean(errors.membershipId)}>
               {step === steps.length - 1 ? "Submit" : "Next"}
             </Button>
           </Box>
@@ -272,3 +300,4 @@ export default function Guarantor() {
     </Box>
   );
 }
+
